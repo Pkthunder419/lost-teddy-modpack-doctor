@@ -1,0 +1,34 @@
+name: Lost Teddy ModPack Doctor
+description: Read-only local checks for mod ZIP paths, dependencies, versions, checksums, and risk flags
+branding:
+  icon: shield
+  color: blue
+inputs:
+  manifest:
+    description: Modpack manifest JSON path relative to the checked-out repository
+    required: true
+  fail-on-warnings:
+    description: Fail when review warnings are present (true or false)
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Scan local modpack metadata
+      shell: bash
+      env:
+        MPD_MANIFEST: ${{ inputs.manifest }}
+        MPD_STRICT: ${{ inputs.fail-on-warnings }}
+      run: |
+        set -euo pipefail
+        root=$(realpath -- "$GITHUB_WORKSPACE")
+        [[ "$MPD_MANIFEST" != /* && -f "$root/$MPD_MANIFEST" ]] || { echo 'Expected repository-relative manifest file'; exit 2; }
+        target=$(realpath -- "$root/$MPD_MANIFEST")
+        [[ "$target" == "$root/"* ]] || { echo 'Manifest resolves outside checkout'; exit 2; }
+        args=()
+        case "$MPD_STRICT" in
+          true) args+=(--fail-on-warnings);;
+          false) ;;
+          *) echo 'fail-on-warnings must be true or false'; exit 2;;
+        esac
+        python3 -I "$GITHUB_ACTION_PATH/modpack_doctor/doctor.py" "$target" "${args[@]}"
